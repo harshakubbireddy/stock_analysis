@@ -5,9 +5,12 @@ Tools that return a string produce text answers — and go back to the agent
 so it can summarize the result into its reply.
 The @tool docstring tells the LLM when to call each tool.
 """
+from typing import Literal
+
 from langchain_core.tools import tool
 from pydantic import BaseModel
 
+from app.AlAgent.picks_agent import run_stock_picks
 from app.services.macro import (
     get_bond_market_overview,
     get_cpi_report,
@@ -99,6 +102,30 @@ def smart_money() -> dict:
     Bridgewater, Citadel, ARK, Soros...) are buying/selling, or
     congressional (politician) stock trading."""
     return _component_response("smart_money", get_smart_money_analysis())
+
+
+@tool
+def stock_picks(
+    category: Literal[
+        "beat_sp500", "undervalued", "ai_undervalued", "balanced_portfolio", "smart_money_buys"
+    ],
+    question: str = "",
+    asset_type: Literal["stocks", "etfs"] = "stocks",
+) -> str:
+    """Call this when the user wants stock or ETF RECOMMENDATIONS or a list of
+    investments to buy. Set asset_type to "etfs" if the user asks for ETFs/funds,
+    otherwise "stocks". Pick the category:
+    - beat_sp500: stocks that could outperform the S&P 500 / best growth picks
+    - undervalued: undervalued / cheap / value stocks (any sector)
+    - ai_undervalued: undervalued AI stocks
+    - balanced_portfolio: build a balanced portfolio of growth and value stocks
+    - smart_money_buys: a buy list based on what hedge funds / Congress are buying
+    Pass the user's original request in `question`. Candidates come from a
+    market screen and from news headlines. Runs a research agent
+    (takes a while); its finished report is shown to the user automatically in
+    the AI's Take card, so do not repeat it. For ONE named ticker use stock_analysis_by_symbol; for a
+    summary of smart-money flows without a buy list use smart_money."""
+    return run_stock_picks(category, question, asset_type)
 
 
 @tool

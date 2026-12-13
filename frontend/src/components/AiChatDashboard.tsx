@@ -78,11 +78,22 @@ const SUGGESTION_CATEGORIES: SuggestionCategory[] = [
     ],
   },
   {
+    title: "Stock Picks",
+    questions: [
+      "Pick stocks that can beat the S&P 500",
+      "Suggest a few undervalued stocks",
+      "Suggest a few undervalued AI stocks",
+      "Build a balanced portfolio with growth and value stocks",
+      "Give me a list of stocks to buy based on smart money buys and sells",
+    ],
+  },
+  {
     title: "Smart Money",
     questions: [
       "What is smart money doing?",
       "What are hedge funds buying?",
       "What are politicians trading?",
+      
     ],
   },
 ];

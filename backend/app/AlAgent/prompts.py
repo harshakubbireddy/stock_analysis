@@ -43,7 +43,8 @@ GUARDRAIL_PROMPT = ChatPromptTemplate.from_messages([
         "Labels:\n"
         "- on_topic: stocks, bonds, crypto, economy, inflation, market sentiment, "
         "trending stocks / top movers, hedge funds / institutional investors, "
-        "congressional trading, investing concepts, or a greeting (hi, hello, hey).\n"
+        "congressional trading, stock picks / recommendations / portfolio building, "
+        "investing concepts, or a greeting (hi, hello, hey).\n"
         "- ambiguous: finance-adjacent or unclear (commodities, real estate, forex, "
         "personal finance, company or political news without a market angle).\n"
         "- off_topic: clearly unrelated (coding, weather, recipes, poems, trivia).\n"
@@ -275,3 +276,78 @@ SYNTHESIS_PROMPT = ChatPromptTemplate.from_messages([
 ])
 
 NO_NEWS_TEXT = "No recent headlines were available."
+
+PICKS_DONE_MESSAGE = (
+    "I've researched the candidates and put my picks, criteria and risks in the "
+    "AI's Take card, with the latest headlines above it."
+)
+
+# ---------------------------------------------------------------------------
+# Stock picks research sub-agent (AlAgent/picks_agent.py)
+# ---------------------------------------------------------------------------
+_PICKS_COMMON_TAIL = (
+    "## News-sourced ideas\n<names tagged news-sourced: does the thesis hold up on the numbers or is it hype? "
+    "Write 'none' if no news-sourced names are in the picks>\n\n"
+    "## How I screened\n<1-3 sentences: universe, criteria and weights, SPY 1y return for context>\n\n"
+    "## Risks / what would change my mind\n<3 bullets: valuation, macro/sector, data caveats>\n\n"
+)
+_PICKS_TABLE = (
+    "## Picks\n"
+    "| # | Ticker | Why it ranks | Key metrics | Main risk / flags |\n"
+    "|---|---|---|---|---|\n"
+    "<one row per final pick, 5-8 rows, ordered best first>\n\n"
+)
+
+PICKS_REPORT_FORMATS = {
+    "beat_sp500": _PICKS_TABLE
+    + "## Why these could outperform\n<2-3 bullets on growth, momentum and quality vs the S&P 500>\n\n"
+    + _PICKS_COMMON_TAIL,
+    "undervalued": _PICKS_TABLE
+    + "## Why they look cheap\n<2-3 bullets: valuation vs peers and why the discount may be unwarranted (or a value trap)>\n\n"
+    + _PICKS_COMMON_TAIL,
+    "ai_undervalued": _PICKS_TABLE
+    + "## AI angle\n<2-3 bullets: how each name is exposed to AI and why valuation looks reasonable>\n\n"
+    + _PICKS_COMMON_TAIL,
+    "balanced_portfolio": (
+        "## Proposed portfolio\n"
+        "| Ticker | Bucket | Weight | Role | Key metrics |\n"
+        "|---|---|---|---|---|\n"
+        "<one row per holding, keep the weights from the shortlist>\n\n"
+        "## Balance check\n<growth vs value split, sector concentration, average beta>\n\n"
+    )
+    + _PICKS_COMMON_TAIL,
+    "smart_money_buys": _PICKS_TABLE
+    + "## Smart-money signal\n<2-3 bullets: who is buying, how many funds, congress agreement, and whether valuation supports following them>\n\n"
+    + _PICKS_COMMON_TAIL,
+}
+
+NEWS_TICKER_PROMPT = ChatPromptTemplate.from_messages([
+    (
+        "system",
+        "From these news headlines, list the tickers of {kind} that the headlines present as "
+        "potential investments (recommended, upgraded, called undervalued, seeing strong demand). "
+        "Ignore companies only mentioned in passing. Use only real US-listed tickers you are "
+        "certain of. Output one per line as `TICKER: headline number` (max 12), or NONE.\n\n"
+        "Headlines:\n{headlines}",
+    ),
+    ("human", "List the tickers."),
+])
+
+PICKS_SYSTEM_PROMPT = (
+    "You are an investment research analyst writing {kind} picks for: {question}\n\n"
+    "A quantitative screen already ranked candidates (below). Research the top "
+    "{deep_dive} with the tools (get_fundamentals, get_news, search_news, get_smart_money_for). "
+    "Use at most about 8 tool calls total, then STOP calling tools and write the report. "
+    "You may drop or reorder at most 2 names (e.g. a value trap or negative news) and "
+    "must say why. Do not add tickers that are not in the shortlist. Respect the flags "
+    "(value trap, overbought, below 200-day average, high volatility) and say how they change "
+    "the pick. Names tagged `news:` came from headlines: check them with get_news and say "
+    "whether the case rests on fundamentals or hype. Use search_news for a theme or sector "
+    "angle if useful.\n\n"
+    "Rules: use ONLY numbers from the shortlist or tool results; write n/a if missing; "
+    "never invent prices, ratios or holdings; describe picks as meeting screening "
+    "criteria, never as guaranteed to beat the market. Be specific and concise.\n\n"
+    "Format the final answer EXACTLY as:\n{report_format}"
+    "*This is educational commentary, not financial advice.*\n\n"
+    "SHORTLIST:\n{shortlist}"
+)

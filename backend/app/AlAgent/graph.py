@@ -63,6 +63,7 @@ from app.AlAgent.prompts import (
     NO_ARTICLES_TEXT,
     NO_CONTENT_TEXT,
     NO_NEWS_TEXT,
+    PICKS_DONE_MESSAGE,
     SYNTHESIS_PROMPT,
     TAKE_FORMATS,
 )
@@ -74,6 +75,7 @@ from app.AlAgent.tools import (
     smart_money,
     stock_analysis_by_symbol,
     stock_market_overview,
+    stock_picks,
     trending_stocks,
     upcoming_economic_events,
 )
@@ -91,6 +93,7 @@ tools = [
     upcoming_economic_events,
     smart_money,
     stock_analysis_by_symbol,
+    stock_picks,
 ]
 llm_with_tools = llm.bind_tools(tools)
 
@@ -133,6 +136,16 @@ def _tool_results_this_turn(state: State) -> dict[str, dict]:
             continue
         results[result["component"]] = props
     return results
+
+
+def _picks_report(state: State) -> str:
+    """Markdown report from the stock_picks tool this turn (latest wins), or ''."""
+    for msg in reversed(state["messages"]):
+        if isinstance(msg, HumanMessage):
+            break
+        if isinstance(msg, ToolMessage) and msg.name == "stock_picks" and isinstance(msg.content, str):
+            return msg.content.strip()
+    return ""
 
 
 # --- Node 1: Guardrail ---
@@ -210,6 +223,8 @@ def route_after_tools(state: State) -> str:
     for msg in reversed(state["messages"]):
         if not isinstance(msg, ToolMessage):
             break  # stop when we hit something that isn't a tool result
+        if msg.name == "stock_picks":
+            continue  # report goes straight to the AI's Take card
         if isinstance(msg.content, str) and '"component"' in msg.content:
             continue  # component result — check earlier tool results too
         return "agent"  # plain text result — agent must phrase it
@@ -377,9 +392,13 @@ def synthesize_node(state: State) -> dict:
         set_raw(cache_key, entry)
         takes.append(entry)
 
+    picks_report = _picks_report(state)
+    if picks_report:
+        takes.insert(0, {"tool": "stock_picks", "take": picks_report})
+
     ai_take = "\n\n".join(t["take"] for t in takes) if takes else (state.get("ai_take") or "")
     return {
-        "messages": [AIMessage(NEWS_DONE_MESSAGE)],
+        "messages": [AIMessage(PICKS_DONE_MESSAGE if picks_report else NEWS_DONE_MESSAGE)],
         "news_items": state.get("news_items") or [],
         "ai_take": ai_take,
         "tool_takes": takes,

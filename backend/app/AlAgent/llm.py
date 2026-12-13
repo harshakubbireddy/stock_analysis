@@ -3,22 +3,27 @@
 Prompt templates live in `prompts.py`.
 """
 import os
+from pathlib import Path
 from dotenv import load_dotenv
-from langchain_ollama import ChatOllama
-from langchain_openai import ChatOpenAI
 
+# Load env BEFORE importing langchain. langchain-core reads the LANGSMITH_*
+# tracing vars (LANGSMITH_TRACING / LANGSMITH_API_KEY / LANGSMITH_PROJECT) and
+# caches the result via functools.lru_cache, so they must be in os.environ
+# before any langchain module is imported. The main .env holds app config;
+# .env.langsmith holds LangSmith keys (gitignored, override=true so the
+# LangSmith file wins for any var present in both).
 load_dotenv()
+load_dotenv(Path(__file__).resolve().parent.parent.parent / ".env.langsmith", override=True)
 
-# Pick local Ollama or the GLM API based on USE_LOCAL_LLM
-if os.getenv("USE_LOCAL_LLM") == "true":
-    llm = ChatOllama(
-        model=os.getenv("OLLAMA_MODEL_GEMMA_LARGE"),
-        temperature=0.7,
-    )
-else:
-    llm = ChatOpenAI(
-        model=os.getenv("GLM_MODEL_LARGE"),
-        openai_api_key=os.getenv("GLM_API_KEY"),
-        openai_api_base="https://api.z.ai/api/paas/v4/",
-        temperature=0.7,
-    )
+from langchain_openai import ChatOpenAI  # noqa: E402
+
+# OpenRouter (OpenAI-compatible) so models can be swapped via env only:
+# LLM_API_KEY, LARGE_LLM, SMALL_LLM (e.g. google/gemini-4-neon), LLM_BASE_URL
+_kwargs = dict(
+    openai_api_key=os.getenv("LLM_API_KEY"),
+    openai_api_base=os.getenv("LLM_BASE_URL") or "https://openrouter.ai/api/v1",
+    max_tokens=8192,
+)
+
+llm = ChatOpenAI(model=os.getenv("LARGE_LLM"), **_kwargs)
+llm_small = ChatOpenAI(model=os.getenv("SMALL_LLM") or os.getenv("LARGE_LLM"), **_kwargs)
